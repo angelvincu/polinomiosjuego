@@ -126,14 +126,14 @@ const rnz=(a,b)=>{let v;do v=ri(a,b);while(!v);return v};
 const pick=a=>a[ri(0,a.length-1)];
 const LV=['Calentamiento','Básico','Intermedio','Avanzado','Experto'];
 const OPS={all:'Todas',a:'+',s:'−',m:'×',d:':'},OPS3={r:'Ruffini',t:'P(a)',i:'Notables',c:'F. común'};
-const NAMES={all:'Básicas',a:'Suma',s:'Resta',m:'Multiplicación',d:'División',r:'Ruffini',t:'P(a)',i:'Identidades notables',c:'Factor común'};
+const NAMES={all:'Básicas',a:'Suma',s:'Resta',m:'Multiplicación',d:'División',r:'Factorizar (Ruffini)',t:'P(a)',i:'Identidades notables',c:'Factor común'};
 const MODES={train:'Entrenamiento',streak:'Racha',time:'Contrarreloj',boss:'Jefe final',class:'Modo clase',rev:'Repaso'};
 const HINT={
  a:'Suma solo los coeficientes de los términos del mismo grado. Si falta un grado, su coeficiente es 0.',
  s:'Cambia el signo de todos los términos del polinomio que resta y después suma grado a grado.',
  m:'Multiplica coeficientes y SUMA exponentes (x²·x³ = x⁵). Con paréntesis, cada término por cada término y agrupa por grado.',
  d:'Divide coeficientes y RESTA exponentes. Con (x + a), busca qué multiplicado por el divisor da el dividendo, o usa Ruffini. Comprueba: cociente·divisor + resto = dividendo.',
- r:'Raíz = opuesto del término independiente del divisor. Escribe 0 en los grados que faltan. Baja el primer coeficiente; después, en cada columna, multiplica por la raíz y suma. El último número es el resto y los demás forman el cociente (un grado menos).',
+ r:'Prueba con los divisores (positivos y negativos) del término independiente hasta que P(a) = 0: esa a es la raíz y (x − a) es un factor. Escribe 0 en los grados que faltan. Baja el primer coeficiente; después, en cada columna, multiplica por la raíz y suma. Si el último número (el resto) es 0, el cociente son los demás números de la fila inferior.',
  t:'Sustituye x por el valor y calcula. Cuidado con los signos al elevar números negativos.',
  i:'Cuadrado del primero, doble del primero por el segundo (con su signo) y cuadrado del segundo. Suma por diferencia: a² − b², sin término central.',
  c:'Busca el mcd de los coeficientes y la menor potencia de x que está en todos los términos. Divide cada término entre ese factor.'};
@@ -211,22 +211,30 @@ const rowH=(g,gi)=>{let h='<div class="gl">'+g.label+'</div><div class="row">';
 const lab=k=>k>1?'<i class="v">x</i><sup>'+k+'</sup>':k?'<i class="v">x</i>':'término independiente';
 
 /* Ruffini: tabla guiada */
+const divs=n=>{n=Math.abs(n);const a=[];for(let i=1;i<=n;i++)if(n%i===0)a.push(i);return a};
+const pev=(p,x)=>p.reduce((t,c,k)=>t+c*Math.pow(x,k),0);
 function ruf(L){
-  let res=0;
-  const n=L<=2?2:L<=4?3:ri(3,4),r=(L<=1||L===3)?ri(1,3):rnz(-3,3),q=poly(n-1,-4,4,1);
-  if(L>=4&&(L===4||Math.random()<.5))q[n-2]=r*q[n-1];
-  if(L===5)res=rnz(-6,6);
-  const D=padd(pmul(q,[-r,1]),[res]),c=D,b=[],p=[];
+  /* Factorizar: se da P(x) sin divisor. La raíz r es un divisor del término independiente y la única raíz entera posible. */
+  const n=L<=2?2:L<=4?3:ri(3,4);
+  let r,q,D,dv;
+  do{
+    r=(L<=1||L===3)?ri(1,3):rnz(-3,3);
+    q=poly(n-1,-4,4,1);
+    if(L>=4&&(L===4||Math.random()<.5))q[n-2]=r*q[n-1];
+    D=pmul(q,[-r,1]);dv=divs(D[0]);
+  }while(dv.flatMap(d=>[d,-d]).filter(x=>pev(D,x)===0).length!==1);
+  const dl='±'+dv.join(', ±'),fac='(<i class="v">x</i> '+(r<0?'+ '+(-r):'− '+r)+')';
+  const c=D,b=[],p=[];
   b[n]=c[n];for(let k=n-1;k>=0;k--){p[k]=r*b[k+1];b[k]=c[k]+p[k]}
   const qq=b.slice(1);
-  const groups=[{label:'Raíz',deg:0,ans:[r]},{label:'Dividendo',deg:n,ans:c},{label:'Productos',deg:n-1,ans:p},{label:'Fila inferior',deg:n,ans:b},{label:'Cociente',deg:n-1,ans:qq},{label:'Resto',deg:0,ans:[b[0]]}];
+  const groups=[{label:'Raíz',deg:0,ans:[r]},{label:'Dividendo',deg:n,ans:c},{label:'Productos',deg:n-1,ans:p},{label:'Fila inferior',deg:n,ans:b},{label:'Cociente',deg:n-1,ans:qq}];
   const zs=[];for(let k=0;k<=n;k++)if(!c[k])zs.push([1,k]);
-  const demo=[{t:'Raíz: '+m(r)+' (el valor que anula el divisor).'+(zs.length?' Los grados que faltan llevan 0.':''),c:[[0,0],...zs]},{t:'Baja el primer coeficiente: '+m(c[n])+'.',c:[[3,n]]}];
-  for(let k=n-1;k>=0;k--)demo.push({t:'Columna '+lab(k)+': '+m(r)+' · '+pm(b[k+1])+' = '+m(p[k])+' y '+m(c[k])+' + '+pm(p[k])+' = '+m(b[k])+'.',c:[[2,k],[3,k]]});
-  const rd=[[5,0]];for(let k=n-1;k>=0;k--)rd.push([4,k]);
-  demo.push({t:'Lectura: cociente '+fmt(qq)+' y resto '+m(b[0])+'.',c:rd});
+  const demo=[{t:'Raíz: hay que probar los divisores de '+m(D[0])+' ('+dl+'). Sirve '+m(r)+' porque deja resto 0, es decir, P('+m(r)+') = 0.'+(zs.length?' Los grados que faltan llevan 0.':''),c:[[0,0],...zs]},{t:'Baja el primer coeficiente: '+m(c[n])+'.',c:[[3,n]]}];
+  for(let k=n-1;k>=0;k--)demo.push({t:'Columna '+lab(k)+': '+m(r)+' · '+pm(b[k+1])+' = '+m(p[k])+' y '+m(c[k])+' + '+pm(p[k])+' = '+m(b[k])+'.'+(k===0?' El resto es 0: la raíz es buena.':''),c:[[2,k],[3,k]]});
+  const rd=[[3,0]];for(let k=n-1;k>=0;k--)rd.push([4,k]);
+  demo.push({t:'Lectura: el resto es 0, así que P(x) = '+fac+'·'+par(qq)+'.',c:rd});
   return{op:'r',
-    txt:par(D)+' : '+par([-r,1]),
+    txt:'Factoriza con Ruffini:<br>P(x) = '+fmt(D)+'<br><small>La raíz es un divisor del término independiente.</small>',
     groups,demo,
     html:()=>{
       const bx=(g,d,x)=>'<span class="bx rc'+(x||'')+'" data-g="'+g+'" data-d="'+d+'" data-c="'+d+'"></span>';
@@ -238,22 +246,23 @@ function ruf(L){
       for(let k=n-1;k>=0;k--)h+=bx(2,k);
       h+='<span class="hr"></span><span></span><span></span>';
       for(let k=n;k>=0;k--)h+=bx(3,k,k?'':' rem');
-      h+='</div>'+rowH(groups[4],4)+rowH(groups[5],5);
+      h+='</div>'+rowH(groups[4],4);
       return h},
-    order:x=>{const g=+x.dataset.g,d=+x.dataset.d;return g===0?-2:g===1?-1:g<4?(n-d)*2+(g===3?1:0):g===4?100+n-d:200},
-    tip:(g,d)=>g===0?'Raíz: el valor de x que anula el divisor, es decir, el opuesto de su término independiente.':
-      g===1?'Este grado no aparece en el dividendo: su coeficiente es 0.':
+    order:x=>{const g=+x.dataset.g,d=+x.dataset.d;return g===0?-2:g===1?-1:g<4?(n-d)*2+(g===3?1:0):100+n-d},
+    tip:(g,d)=>g===0?'La raíz es un divisor del término independiente ('+dl+'). Prueba hasta que P(raíz) = 0: así el resto de Ruffini sale 0.':
+      g===1?'Este grado no aparece en el polinomio: su coeficiente es 0.':
       g===2?'Producto: la raíz por el número de abajo de la columna anterior.':
-      g===3?(d===n?'Baja el primer coeficiente tal cual.':'Suma el número de arriba con el producto de esta columna.'):
-      g===4?'Cociente: los números de abajo menos el último. Tiene un grado menos que el dividendo.':
-      'Resto: el último número de la fila inferior.',
-    tag:()=>groups[0].got[0]!==r?'signo de la raíz':'',
-    why:()=>{const[g0,g1,g2,g3]=groups;
-      if(g0.got[0]!==r)return'<p><b>Ojo:</b> la raíz es el valor que anula el divisor: con (x + 3) sería −3 y con (x − 3) sería 3.</p>';
+      g===3?(d===n?'Baja el primer coeficiente tal cual.':d===0?'Suma el número de arriba con el producto. Es el resto: si la raíz es buena, sale 0.':'Suma el número de arriba con el producto de esta columna.'):
+      'Cociente: los números de abajo menos el último (el resto). Tiene un grado menos que P(x).',
+    tag:()=>{const x=groups[0].got[0];return x===r?'':x===-r?'signo de la raíz':dv.includes(Math.abs(x))?'raíz que no anula P':'raíz no divisor'},
+    why:()=>{const[g0,g1,g2,g3]=groups,x=g0.got[0];
+      if(x!==r){
+        if(!dv.includes(Math.abs(x)))return'<p><b>Ojo:</b> la raíz tiene que ser un divisor del término independiente ('+m(D[0])+'): '+dl+'.</p>';
+        return'<p><b>Ojo:</b> con '+m(x)+' el resto no sale 0 (P('+m(x)+') = '+m(pev(D,x))+'), así que no es raíz. Prueba con otro divisor'+(x===-r?'; cuidado con el signo':'')+'.</p>'}
       for(let k=n;k>=0;k--)if((g1.got[k]!==undefined&&g1.got[k]!==c[k])||(k<n&&g2.got[k]!==p[k])||g3.got[k]!==b[k])
         return'<p><b>Tu primer error está en la columna de '+lab(k)+'.</b> Lo que sigue depende de ese número.</p>';
-      return'<p><b>Ojo:</b> la tabla está bien; revisa cómo lees el cociente y el resto.</p>'},
-    steps:()=>'Cociente: '+fmt(qq)+' · Resto: '+m(b[0])+'<br>Mira la tabla completa con «Ver cómo se hace».'};
+      return'<p><b>Ojo:</b> la tabla está bien; revisa cómo lees el cociente: son los números de la fila inferior menos el último.</p>'},
+    steps:()=>'Raíz: '+m(r)+' (divisor de '+m(D[0])+' con P('+m(r)+') = 0).<br>Factorización: P(x) = '+fac+'·'+par(qq)+'<br>Mira la tabla completa con «Ver cómo se hace».'};
 }
 /* Teorema del resto */
 function resE(L){
@@ -293,6 +302,15 @@ const G={a:L=>addsub('a',L),s:L=>addsub('s',L),m:mulE,d:divE,r:ruf,t:resE,i:iden
 const R0=Math.random;
 const hsh=t=>{let h=2166136261;for(const ch of t){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0};
 const rng=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+/* envío a la hoja sin CORS (JSONP): el script de Google contesta llamando a una función */
+function enviar(d,ok,fail){
+  let fin=false;const cb='cb'+Date.now(),sc=document.createElement('script');
+  const end=f=>{if(fin)return;fin=true;clearTimeout(t);delete window[cb];sc.remove();f()};
+  const t=setTimeout(()=>end(fail),10000);
+  window[cb]=r=>end(r&&r.ok?ok:fail);sc.onerror=()=>end(fail);
+  sc.src=SHEET_URL+'?callback='+cb+'&d='+encodeURIComponent(JSON.stringify(d));
+  document.body.appendChild(sc);
+}
 function weak(){
   const rows=Object.entries(DB.st).filter(([o,v])=>v[0]>=3&&v[1]>0).sort((x,y)=>y[1][1]/y[1][0]-x[1][1]/x[1][0]).slice(0,3);
   const tg=Object.entries(DB.tg).sort((x,y)=>y[1]-x[1]).slice(0,2);
@@ -421,7 +439,9 @@ function end(){
     S.sum='RETO '+c.code+'\n'+c.name+'\nAciertos: '+S.ok+'/'+S.n+' · Tiempo: '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+'\nFallos: '+(Object.entries(f).map(([k,v])=>k+' ×'+v).join(', ')||'ninguno')+'\nEjercicios: '+S.log.map((x,i)=>(i+1)+(x[0]?'✓':'✗')).join(' ');
     const al='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',hv=hsh(c.code+'|'+c.name.toLowerCase()+'|'+S.ok+'|'+sec);
     S.ver=al[hv&31]+al[(hv>>5)&31]+al[(hv>>10)&31];S.sum+='\nVerificación: '+S.ver;
-    if(SHEET_URL)fetch(SHEET_URL,{method:'POST',body:JSON.stringify({code:c.code,name:c.name,ok:S.ok,n:S.n,sec,ver:S.ver,det:S.log.map((x,i)=>(i+1)+(x[0]?'✓':'✗')).join(' ')})}).then(r=>r.text()).then(t=>{const e=$('#snt');if(e)e.textContent=t.trim()==='ok'?'Resultado recibido en la hoja del profesor.':'La hoja no ha respondido bien: haz una captura.'}).catch(()=>{const e=$('#snt');if(e)e.textContent='No se ha podido enviar: haz una captura.'});
+    if(SHEET_URL)enviar({code:c.code,name:c.name,ok:S.ok,n:S.n,sec,ver:S.ver,det:S.log.map((x,i)=>(i+1)+(x[0]?'✓':'✗')).join(' ')},
+      ()=>{const e=$('#snt');if(e)e.textContent='Resultado recibido en la hoja del profesor.'},
+      ()=>{const e=$('#snt');if(e)e.textContent='No se ha podido enviar: haz una captura.'});
     h+='<p class="mut" id="snt">'+(SHEET_URL?'Enviando…':'')+'</p><p class="mut">Código de verificación</p><div class="big" style="letter-spacing:5px">'+S.ver+'</div><pre id="sm" style="white-space:pre-wrap;font:inherit;border:2px solid var(--bd);border-radius:10px;padding:10px"></pre><button class="btn" id="cp">Copiar resumen</button>'}
   save();$('#res').innerHTML=h;if(S.sum&&$('#sm'))$('#sm').textContent=S.sum;
 }
